@@ -1,0 +1,14 @@
+{
+  "Kestrel": {
+    "BehindReverseProxy": true,
+
+    "EndPoints": {
+      "Http": {
+        "Url": "http://*:5008"
+      },
+      "Https": {
+        "Url": "https://*:5007"
+      }
+    }
+  }
+}
