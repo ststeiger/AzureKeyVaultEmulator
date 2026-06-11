@@ -1,10 +1,11 @@
 
 namespace AzureKeyVaultEmulator.Secrets.Services;
 
+using Dapper;
+
 using AzureKeyVaultEmulator.Data;
 using AzureKeyVaultEmulator.Secrets.Models;
 
-using Dapper;
 
 public interface IKeyVaultSecretService
 {
@@ -58,13 +59,9 @@ public sealed class KeyVaultSecretService
 
         VaultSecretRow? row = await conn.QuerySingleOrDefaultAsync<VaultSecretRow>(
             """
-            SELECT * FROM vault_secrets 
-            WHERE secret_app_id = @AppId 
-            AND secret_name = @Name 
-            AND secret_is_latest = true 
-            AND secret_deleted_at IS NULL 
+            SELECT * FROM secrets.tvf_secret_latest(@__app_id, @__name);
             """,
-            new { AppId = appId, Name = name }
+            new { __app_id = appId, __name = name }
         );
 
         return row is null ? null : MapToResponse(row);
@@ -83,13 +80,9 @@ public sealed class KeyVaultSecretService
 
         VaultSecretRow? row = await conn.QuerySingleOrDefaultAsync<VaultSecretRow>(
             """
-            SELECT * FROM vault_secrets 
-            WHERE secret_app_id = @AppId 
-            AND secret_name = @Name 
-            AND secret_version = @Version 
-            AND secret_deleted_at IS NULL 
+            SELECT * FROM secrets.tvf_secret_version(@__app_id, @__name, @__version); 
             """,
-            new { AppId = appId, Name = name, Version = version });
+            new { __app_id = appId, __name = name, __version = version });
 
         return row is null ? null : MapToResponse(row);
     }
@@ -107,47 +100,22 @@ public sealed class KeyVaultSecretService
         string id = BuildUri("secrets", name, version);
 
         using System.Data.Common.DbConnection conn = await _db.OpenAsync(ct);
-        using System.Data.Common.DbTransaction tx = conn.BeginTransaction();
-
-        // Demote existing latest
-        await conn.ExecuteAsync(
-            """
-            UPDATE vault_secrets
-                SET secret_is_latest = false 
-            WHERE secret_app_id = @AppId
-            AND secret_name = @Name 
-            AND secret_is_latest = true 
-            AND secret_deleted_at IS NULL 
-            """,
-            new { AppId = appId, Name = name }, tx);
 
         await conn.ExecuteAsync(
-            """
-            INSERT INTO vault_secrets
-            (
-                 secret_app_id, secret_name, secret_version, secret_identifier,
-                 secret_value, secret_content_type, secret_attributes, secret_tags, secret_is_latest
-            )
-            VALUES
-            (
-                 @AppId, @Name, @Version, @SecretIdentifier,
-                 @Value, @ContentType, @Attributes::jsonb, @Tags::jsonb, 
-                 true
-            )
-            """,
-            new
-            {
-                AppId            = appId,
-                Name             = name,
-                Version          = version,
-                SecretIdentifier = id,
-                Value            = model.Value,
-                ContentType      = model.ContentType,
-                Attributes       = System.Text.Json.JsonSerializer.Serialize(model.SecretAttributes),
-                Tags             = System.Text.Json.JsonSerializer.Serialize(model.Tags),
-            }, tx);
-
-        tx.Commit();
+            "secrets.usp_secret_upsert_version",
+             new
+             {
+                 __app_id = appId,
+                 __name = name,
+                 __version = version,
+                 __secret_identifier = id,
+                 __value = model.Value,
+                 __content_type = model.ContentType,
+                 __attributes = System.Text.Json.JsonSerializer.Serialize(model.SecretAttributes),
+                 __tags = System.Text.Json.JsonSerializer.Serialize(model.Tags),
+             },
+            commandType: System.Data.CommandType.StoredProcedure
+        );
 
         return new SecretResponse()
         {
@@ -172,14 +140,9 @@ public sealed class KeyVaultSecretService
 
         System.Collections.Generic.IEnumerable<SecretListRow> rows = await conn.QueryAsync<SecretListRow>(
             """
-            SELECT secret_id, secret_name, secret_version, secret_identifier,
-                   secret_content_type, secret_attributes, secret_tags, secret_created_at
-            FROM vault_secrets
-            WHERE secret_app_id = @AppId
-            AND secret_is_latest = true 
-            AND secret_deleted_at IS NULL 
+            SELECT * FROM secrets.tvf_secret_list(@__app_id); 
             """,
-            new { AppId = appId }
+            new { __app_id = appId }
         );
 
         System.Collections.Generic.List<SecretListItem> list = 
@@ -206,15 +169,9 @@ public sealed class KeyVaultSecretService
         System.Collections.Generic.IEnumerable<SecretListRow> rows = 
             await conn.QueryAsync<SecretListRow>(
             """
-        SELECT secret_id, secret_name, secret_version, secret_identifier, 
-               content_type, secret_attributes, secret_tags, secret_created_at 
-        FROM vault_secrets 
-        WHERE secret_app_id = @AppId 
-        AND secret_name = @Name 
-        AND secret_deleted_at IS NULL 
-        ORDER BY secret_created_at DESC 
-        """,
-            new { AppId = appId, Name = name }
+            SELECT * FROM secrets.tvf_secret_history(@__app_id, @__name) ORDER BY secret_created_at DESC 
+            """,
+            new { __app_id = appId, __name = name }
         );
 
 
@@ -250,18 +207,19 @@ public sealed class KeyVaultSecretService
         using System.Data.Common.DbConnection conn = await _db.OpenAsync(ct);
 
         SecretResponse? existing = await GetAsync(name, ct);
-        if (existing is null) return null;
+        if (existing is null) 
+            return null;
 
         long appId = await _app.ResolveAppIdAsync(ct);
+      
         await conn.ExecuteAsync(
-            """
-            UPDATE vault_secrets 
-                SET secret_deleted_at = CURRENT_TIMESTAMP 
-            WHERE secret_app_id = @AppId 
-            AND secret_name = @Name 
-            AND secret_deleted_at IS NULL 
-            """,
-            new { AppId = appId, Name = name }
+            "secrets.usp_secret_delete",
+            new
+            {
+                __app_id = appId,
+                __secret_name = name
+            },
+            commandType: System.Data.CommandType.StoredProcedure
         );
 
         long now = System.DateTimeOffset.UtcNow.ToUnixTimeSeconds();

@@ -2,7 +2,7 @@
 namespace AzureKeyVaultEmulator.Data;
 
 /// <summary>
-/// Opens a fresh <see cref="NpgsqlConnection"/> on every call.
+/// Opens a fresh SQL connection on every call.
 /// Register as Scoped or Transient; the caller is responsible for disposal.
 /// </summary>
 public interface IDbConnectionFactory
@@ -12,22 +12,24 @@ public interface IDbConnectionFactory
     );
 }
 
-public sealed class NpgsqlConnectionFactory 
+public sealed class ConnectionFactory 
     : IDbConnectionFactory
 {
-    private readonly string _connectionString;
+    private readonly string m_connectionString;
 
-    public NpgsqlConnectionFactory(string connectionString)
+    public ConnectionFactory(string connectionString)
     {
-        _connectionString = connectionString;
+        this.m_connectionString = connectionString;
     }
 
     public async System.Threading.Tasks.Task<System.Data.Common.DbConnection> OpenAsync(
         System.Threading.CancellationToken ct = default
     )
     {
-        Npgsql.NpgsqlConnection conn = new Npgsql.NpgsqlConnection(_connectionString);
-        if(conn.State != System.Data.ConnectionState.Open)
+        // System.Data.Common.DbConnection conn = new Npgsql.NpgsqlConnection(this.m_connectionString);
+        System.Data.Common.DbConnection conn = new Microsoft.Data.SqlClient.SqlConnection (this.m_connectionString);
+
+        if (conn.State != System.Data.ConnectionState.Open)
             await conn.OpenAsync(ct);
 
         return conn;

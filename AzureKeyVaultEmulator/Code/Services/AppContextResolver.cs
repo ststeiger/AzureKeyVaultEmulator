@@ -1,8 +1,8 @@
-using Dapper;
-using System.Threading;
-using System.Threading.Tasks;
 
 namespace AzureKeyVaultEmulator.Data;
+
+using Dapper;
+
 
 /// <summary>
 /// Resolves the numeric <c>app_id</c> for a (tenant_slug, app_slug) pair and
@@ -10,48 +10,49 @@ namespace AzureKeyVaultEmulator.Data;
 /// </summary>
 public interface IAppContextResolver
 {
-    Task<long> ResolveAppIdAsync(CancellationToken ct = default);
+    System.Threading.Tasks.Task<long> ResolveAppIdAsync(System.Threading.CancellationToken ct = default);
 }
 
 public sealed class AppContextResolver 
     : IAppContextResolver
 {
-    private readonly IDbConnectionFactory _db;
-    private readonly string _tenantSlug;
-    private readonly string _appSlug;
-    private long? _cachedAppId;
+    private readonly IDbConnectionFactory m_db;
+    private readonly string m_tenantSlug;
+    private readonly string m_appSlug;
+    private long? m_cachedAppId;
 
     public AppContextResolver(
         IDbConnectionFactory db, 
         Microsoft.Extensions.Configuration.IConfiguration cfg
     )
     {
-        _db = db;
-        _tenantSlug = cfg["Vault:TenantSlug"] ?? "local";
-        _appSlug    = cfg["Vault:AppSlug"]    ?? "default";
+        this.m_db = db; 
+        this.m_tenantSlug = cfg["Vault:TenantSlug"] ?? "local";
+        this.m_appSlug = cfg["Vault:AppSlug"]    ?? "default";
     }
 
-    public async Task<long> ResolveAppIdAsync(CancellationToken ct = default)
+    public async System.Threading.Tasks.Task<long> ResolveAppIdAsync(
+        System.Threading.CancellationToken ct = default
+    )
     {
-        if (_cachedAppId.HasValue) return _cachedAppId.Value;
+        if (this.m_cachedAppId.HasValue) 
+            return this.m_cachedAppId.Value;
 
-        using var conn = await _db.OpenAsync(ct);
-        var appId = await conn.ExecuteScalarAsync<long?>(
+        using System.Data.Common.DbConnection conn = await this.m_db.OpenAsync(ct);
+        long? appId = await conn.ExecuteScalarAsync<long?>(
             """
-            SELECT a.app_id
-            FROM   applications a
-            JOIN   tenants      t ON t.tenant_id = a.tenant_id
-            WHERE  t.tenant_slug = @TenantSlug
-              AND  a.app_slug    = @AppSlug
+            SELECT * FROM applications.tvf_resolve_app_id(@__tenant_slug, @__app_slug); 
             """,
-            new { TenantSlug = _tenantSlug, AppSlug = _appSlug });
+            new { __tenant_slug = this.m_tenantSlug, __app_slug = this.m_appSlug });
 
         if (appId is null)
             throw new System.InvalidOperationException(
-                $"No application found for tenant='{_tenantSlug}' app='{_appSlug}'. " +
+                $"No application found for tenant='{this.m_tenantSlug}' app='{this.m_appSlug}'. " +
                 "Run the schema SQL seed first.");
 
-        _cachedAppId = appId;
+        this.m_cachedAppId = appId;
         return appId.Value;
     }
+
+
 }

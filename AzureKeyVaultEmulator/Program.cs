@@ -165,13 +165,13 @@ internal class Program
 
 
         // ── Database ─────────────────────────────────────────────────────────────────
-        string connectionString = builder.Configuration.GetConnectionString("Postgres")
+        // string connectionString = builder.Configuration.GetConnectionString("Postgres")
+        string connectionString = builder.Configuration.GetConnectionString("MS")
             ?? throw new System.InvalidOperationException("Missing 'ConnectionStrings:Postgres' in appsettings.");
 
         builder.Services.AddSingleton<IDbConnectionFactory>(
-            _ => new NpgsqlConnectionFactory(connectionString));
-
-
+         _ => new ConnectionFactory(connectionString));
+        
         // AppContextResolver is Scoped so it caches app_id per request
         builder.Services.AddScoped<IAppContextResolver, AppContextResolver>();
 

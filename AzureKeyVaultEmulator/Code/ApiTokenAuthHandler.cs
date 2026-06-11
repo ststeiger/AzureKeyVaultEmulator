@@ -65,7 +65,7 @@ public sealed class ApiTokenAuthHandler
     }
 
 
-    private sealed record ApiTokenQueryParams(string Token);
+    private sealed record ApiTokenQueryParams(string __token);
 
     protected override async System.Threading.Tasks.Task<
             Microsoft.AspNetCore.Authentication.AuthenticateResult
@@ -90,14 +90,7 @@ public sealed class ApiTokenAuthHandler
 
             ApiTokenLookupResult? row = await conn.QuerySingleOrDefaultAsync<ApiTokenLookupResult>(
                 """
-                SELECT a.app_id, a.app_slug, ten.tenant_id, ten.tenant_slug
-                FROM api_tokens AS tok
-                JOIN applications AS a
-                    ON a.app_id = tok.app_id
-                JOIN tenants AS ten 
-                    ON ten.tenant_id = a.tenant_id
-                WHERE tok.token_hash = encode(sha256(@Token::bytea), 'hex')
-                AND (tok.expires_at IS NULL OR tok.expires_at > CURRENT_TIMESTAMP)
+                SELECT * FROM "authentication".get_token_context(@__token) 
                 """,
                 new ApiTokenQueryParams(token)
             );

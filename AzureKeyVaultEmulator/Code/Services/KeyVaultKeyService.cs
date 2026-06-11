@@ -12,29 +12,29 @@ using Dapper;
 public interface IKeyVaultKeyService
 {
     System.Threading.Tasks.Task<KeyResponse?> GetAsync(
-        string name, 
+        string name,
         System.Threading.CancellationToken ct = default
     );
     System.Threading.Tasks.Task<KeyResponse?> GetAsync(
-        string name, 
-        string version, 
+        string name,
+        string version,
         System.Threading.CancellationToken ct = default
     );
     System.Threading.Tasks.Task<KeyResponse> CreateKeyAsync(
-        string name, 
-        CreateKeyModel key, 
+        string name,
+        CreateKeyModel key,
         System.Threading.CancellationToken ct = default
     );
     System.Threading.Tasks.Task<KeyOperationResult> EncryptAsync(
-        string name, 
-        string version, 
+        string name,
+        string version,
         KeyOperationParameters p,
         System.Threading.CancellationToken ct = default
     );
     System.Threading.Tasks.Task<KeyOperationResult> DecryptAsync(
-        string name, 
-        string version, 
-        KeyOperationParameters p, 
+        string name,
+        string version,
+        KeyOperationParameters p,
         System.Threading.CancellationToken ct = default
     );
 
@@ -43,55 +43,50 @@ public interface IKeyVaultKeyService
         System.Threading.CancellationToken ct = default
     );
     System.Threading.Tasks.Task<PagedResponse<KeyListItem>> ListVersionsAsync(
-        string name, 
+        string name,
         System.Threading.CancellationToken ct = default
     );
 
     System.Threading.Tasks.Task<DeletedKeyResponse?> DeleteAsync(
-        string name, 
+        string name,
         System.Threading.CancellationToken ct = default
     );
 
 }
 
-public sealed class KeyVaultKeyService 
+public sealed class KeyVaultKeyService
     : IKeyVaultKeyService
 {
-    private readonly IDbConnectionFactory _db;
-    private readonly IAppContextResolver  _app;
-    private readonly Microsoft.AspNetCore.Http.IHttpContextAccessor _http;
+    private readonly IDbConnectionFactory m_db;
+    private readonly IAppContextResolver m_app;
+    private readonly Microsoft.AspNetCore.Http.IHttpContextAccessor m_http;
 
     public KeyVaultKeyService(
         IDbConnectionFactory db,
-        IAppContextResolver  app,
+        IAppContextResolver app,
         Microsoft.AspNetCore.Http.IHttpContextAccessor http
     )
     {
-        _db   = db;
-        _app  = app;
-        _http = http;
+        this.m_db = db;
+        this.m_app = app;
+        this.m_http = http;
     }
 
     // ── GET (latest version) ─────────────────────────────────────────────────
 
     public async System.Threading.Tasks.Task<KeyResponse?> GetAsync(
-        string name, 
+        string name,
         System.Threading.CancellationToken ct = default
     )
     {
-        long appId = await _app.ResolveAppIdAsync(ct);
-        using System.Data.Common.DbConnection conn = await _db.OpenAsync(ct);
+        long appId = await this.m_app.ResolveAppIdAsync(ct);
+        using System.Data.Common.DbConnection conn = await this.m_db.OpenAsync(ct);
 
         VaultKeyRow? row = await conn.QuerySingleOrDefaultAsync<VaultKeyRow>(
             """
-            SELECT * FROM vault_keys 
-            WHERE key_app_id = @AppId 
-            AND key_name = @Name 
-            AND key_is_latest = true 
-            AND key_deleted_at IS NULL 
-            ;
+            SELECT * FROM keys.tvf_key_latest(@__app_id, @__name); 
             """,
-            new { AppId = appId, Name = name }
+            new { __app_id = appId, __name = name }
         );
 
         return row is null ? null : MapToResponse(row);
@@ -100,53 +95,41 @@ public sealed class KeyVaultKeyService
     // ── GET (specific version) ───────────────────────────────────────────────
 
     public async System.Threading.Tasks.Task<KeyResponse?> GetAsync(
-        string name, 
+        string name,
         string version,
         System.Threading.CancellationToken ct = default
     )
     {
-        long appId = await _app.ResolveAppIdAsync(ct);
-        using System.Data.Common.DbConnection conn = await _db.OpenAsync(ct);
+        long appId = await this.m_app.ResolveAppIdAsync(ct);
+        using System.Data.Common.DbConnection conn = await this.m_db.OpenAsync(ct);
 
         VaultKeyRow? row = await conn.QuerySingleOrDefaultAsync<VaultKeyRow>(
             """
-            SELECT * FROM vault_keys 
-            WHERE key_app_id = @AppId 
-            AND key_name = @Name 
-            AND key_version = @Version 
-            AND key_deleted_at IS NULL 
-            ;
+            SELECT * FROM keys.tvf_key_version(@__app_id, @__name, @__version); 
             """,
-            new { AppId = appId, Name = name, Version = version }
+            new { __app_id = appId, __name = name, __version = version }
         );
 
         return row is null ? null : MapToResponse(row);
     }
 
 
-    // KeyVaultSecretService implementation
-    public async System.Threading.Tasks.Task<PagedResponse<KeyListItem>> 
+    public async System.Threading.Tasks.Task<PagedResponse<KeyListItem>>
         ListAsync(
         System.Threading.CancellationToken ct = default
     )
     {
-        long appId = await _app.ResolveAppIdAsync(ct);
-        using System.Data.Common.DbConnection conn = await _db.OpenAsync(ct);
+        long appId = await this.m_app.ResolveAppIdAsync(ct);
+        using System.Data.Common.DbConnection conn = await this.m_db.OpenAsync(ct);
 
-        System.Collections.Generic.IEnumerable<KeyListRow> rows = 
+        System.Collections.Generic.IEnumerable<KeyListRow> rows =
             await conn.QueryAsync<KeyListRow>(
             """
-            SELECT key_id, key_name, key_version, key_identifier,
-                   key_type, key_operations, key_attributes, key_tags, key_created_at
-            FROM vault_keys 
-            WHERE key_app_id = @AppId 
-            AND key_is_latest = true 
-            AND key_deleted_at IS NULL 
-            ;
+            SELECT * FROM keys.tvf_key_list(@__app_id); 
             """,
-            new { AppId = appId }
+            new { __app_id = appId }
         );
-        System.Collections.Generic.List<KeyListItem> items = 
+        System.Collections.Generic.List<KeyListItem> items =
             new System.Collections.Generic.List<KeyListItem>();
 
         foreach (KeyListRow row in rows)
@@ -160,29 +143,23 @@ public sealed class KeyVaultKeyService
         };
     }
 
-    public async System.Threading.Tasks.Task<PagedResponse<KeyListItem>> 
+    public async System.Threading.Tasks.Task<PagedResponse<KeyListItem>>
         ListVersionsAsync(
         string name,
         System.Threading.CancellationToken ct = default
     )
     {
-        long appId = await _app.ResolveAppIdAsync(ct);
-        using System.Data.Common.DbConnection conn = await _db.OpenAsync(ct);
+        long appId = await this.m_app.ResolveAppIdAsync(ct);
+        using System.Data.Common.DbConnection conn = await this.m_db.OpenAsync(ct);
 
         System.Collections.Generic.IEnumerable<KeyListRow> rows = await conn.QueryAsync<KeyListRow>(
         """
-        SELECT key_id, key_name, key_version, key_identifier, 
-               key_type, key_operations, key_attributes, key_tags, key_created_at 
-        FROM vault_keys 
-        WHERE key_app_id = @AppId 
-        AND key_name = @Name 
-        AND key_deleted_at IS NULL 
-        ;
+        SELECT * FROM keys.tvf_key_versions(@__app_id, @__key_name); 
         """,
-            new { AppId = appId, Name = name }
+            new { __app_id = appId, __key_name = name }
         );
 
-        System.Collections.Generic.List<KeyListItem> items = 
+        System.Collections.Generic.List<KeyListItem> items =
             new System.Collections.Generic.List<KeyListItem>();
 
         foreach (KeyListRow row in rows)
@@ -206,32 +183,28 @@ public sealed class KeyVaultKeyService
     };
 
 
-    // Delete
-
-    // KeyVaultKeyService
     public async System.Threading.Tasks.Task<DeletedKeyResponse?> DeleteAsync(
-        string name, 
+        string name,
         System.Threading.CancellationToken ct = default
     )
     {
-        long appId = await _app.ResolveAppIdAsync(ct);
-        using System.Data.Common.DbConnection conn = await _db.OpenAsync(ct);
+        long appId = await this.m_app.ResolveAppIdAsync(ct);
+        using System.Data.Common.DbConnection conn = await this.m_db.OpenAsync(ct);
 
         // fetch first so we can return the deleted object
         KeyResponse? existing = await GetAsync(name, ct);
-        if (existing is null) 
+        if (existing is null)
             return null;
 
         await conn.ExecuteAsync(
-        """
-        UPDATE vault_keys 
-            SET key_deleted_at = CURRENT_TIMESTAMP 
-        WHERE key_app_id = @AppId 
-        AND key_name = @Name 
-        AND key_deleted_at IS NULL 
-        ;
-        """,
-            new { AppId = appId, Name = name });
+          "keys.usp_key_delete",
+          new
+          {
+              __app_id = appId,
+              __key_name = name
+          },
+          commandType: System.Data.CommandType.StoredProcedure
+        );
 
         long now = System.DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         return new DeletedKeyResponse()
@@ -248,86 +221,70 @@ public sealed class KeyVaultKeyService
     // ── CREATE ───────────────────────────────────────────────────────────────
 
     public async System.Threading.Tasks.Task<KeyResponse> CreateKeyAsync(
-        string name, 
+        string name,
         CreateKeyModel model,
         System.Threading.CancellationToken ct = default
     )
     {
-        long appId = await _app.ResolveAppIdAsync(ct);
+        long appId = await this.m_app.ResolveAppIdAsync(ct);
 
         JsonWebKeyModel jwk = model.KeyType switch
         {
             "RSA" => new JsonWebKeyModel(RsaKeyFactory.CreateRsaKey(model.KeySize)),
-            _     => throw new System.NotImplementedException($"KeyType '{model.KeyType}' is not supported")
+            _ => throw new System.NotImplementedException($"KeyType '{model.KeyType}' is not supported")
         };
 
-        string version    = System.Guid.NewGuid().ToString("N");
+        string version = System.Guid.NewGuid().ToString("N");
         string identifier = BuildUri("keys", name, version);
 
-        jwk.KeyName       = name;
-        jwk.KeyVersion    = version;
+        jwk.KeyName = name;
+        jwk.KeyVersion = version;
         jwk.KeyIdentifier = identifier;
         jwk.KeyOperations = model.KeyOperations;
 
-        using System.Data.Common.DbConnection conn = await _db.OpenAsync(ct);
-        using System.Data.Common.DbTransaction tx   = conn.BeginTransaction();
+        using System.Data.Common.DbConnection conn = await this.m_db.OpenAsync(ct);
 
-        // Demote any existing latest
-        await conn.ExecuteAsync(
-            """
-            UPDATE vault_keys 
-                SET key_is_latest = false 
-            WHERE key_app_id = @AppId 
-            AND key_name = @Name 
-            AND key_is_latest = true 
-            AND key_deleted_at IS NULL 
-            """,
-            new { AppId = appId, Name = name }, tx);
 
         await conn.ExecuteAsync(
-            """
-            INSERT INTO vault_keys
-            (
-                 key_app_id, key_name, key_version, key_type, key_identifier,
-                 key_n, key_e, key_d, key_p, key_q, key_dp, key_dq, key_qi,
-                 key_size, key_operations, key_attributes, key_tags, key_is_latest 
-            )
-            VALUES
-            (
-                 @AppId, @Name, @Version, @KeyType, @KeyIdentifier,
-                 @N, @E, @D, @P, @Q, @Dp, @Dq, @Qi,
-                 @KeySize, @KeyOperations::jsonb, @KeyAttributes::jsonb, @KeyTags::jsonb, true 
-            ); 
-            """,
-            new
-            {
-                AppId         = appId,
-                Name          = name,
-                Version       = version,
-                KeyType       = model.KeyType,
-                KeyIdentifier = identifier,
-                jwk.N, jwk.E, jwk.D, jwk.P, jwk.Q, jwk.Dp, jwk.Dq, jwk.Qi,
-                KeySize       = model.KeySize,
-                KeyOperations = System.Text.Json.JsonSerializer.Serialize(model.KeyOperations),
-                KeyAttributes = System.Text.Json.JsonSerializer.Serialize(model.KeyAttributes),
-                KeyTags       = System.Text.Json.JsonSerializer.Serialize(model.Tags),
-            }, tx);
+             "keys.usp_key_version_create",
+             new
+             {
+                 __app_id = appId,
+                 __name = name,
+                 __version = version,
+                 __key_type = model.KeyType,
+                 __key_identifier = identifier,
 
-        tx.Commit();
+                 __n = jwk.N,
+                 __e = jwk.E,
+                 __d = jwk.D,
+                 __p = jwk.P,
+                 __q = jwk.Q,
+                 __dp = jwk.Dp,
+                 __dq = jwk.Dq,
+                 __qi = jwk.Qi,
+
+                 __key_size = model.KeySize,
+                 __key_operations = System.Text.Json.JsonSerializer.Serialize(model.KeyOperations),
+                 __key_attributes = System.Text.Json.JsonSerializer.Serialize(model.KeyAttributes),
+                 __key_tags = System.Text.Json.JsonSerializer.Serialize(model.Tags),
+             },
+             commandType: System.Data.CommandType.StoredProcedure
+         );
 
         return new KeyResponse
         {
-            Key        = jwk,
+            Key = jwk,
             Attributes = model.KeyAttributes,
-            Tags       = model.Tags
+            Tags = model.Tags
         };
     }
 
     // ── ENCRYPT ──────────────────────────────────────────────────────────────
 
     public async System.Threading.Tasks.Task<KeyOperationResult> EncryptAsync(
-        string name, 
-        string version, 
+        string name,
+        string version,
         KeyOperationParameters p,
         System.Threading.CancellationToken ct = default
     )
@@ -342,9 +299,9 @@ public sealed class KeyVaultKeyService
     // ── DECRYPT ──────────────────────────────────────────────────────────────
 
     public async System.Threading.Tasks.Task<KeyOperationResult> DecryptAsync(
-        string name, 
-        string version, 
-        KeyOperationParameters p, 
+        string name,
+        string version,
+        KeyOperationParameters p,
         System.Threading.CancellationToken ct = default
     )
     {
@@ -359,7 +316,7 @@ public sealed class KeyVaultKeyService
 
     private string BuildUri(string resource, string name, string version)
     {
-        Microsoft.AspNetCore.Http.HttpRequest req  = _http.HttpContext!.Request;
+        Microsoft.AspNetCore.Http.HttpRequest req = this.m_http.HttpContext!.Request;
         int? port = req.Host.Port;
         return new System.UriBuilder(req.Scheme, req.Host.Host, port ?? -1, $"{resource}/{name}/{version}")
                .Uri.ToString();
@@ -369,18 +326,18 @@ public sealed class KeyVaultKeyService
     {
         JsonWebKeyModel jwk = new JsonWebKeyModel()
         {
-            KeyType       = row.key_type,
+            KeyType = row.key_type,
             KeyIdentifier = row.key_identifier,
-            KeyName       = row.key_name,
-            KeyVersion    = row.key_version,
-            N             = row.key_n,
-            E             = row.key_e,
-            D             = row.key_d,
-            P             = row.key_p,
-            Q             = row.key_q,
-            Dp            = row.key_dp,
-            Dq            = row.key_dq,
-            Qi            = row.key_qi,
+            KeyName = row.key_name,
+            KeyVersion = row.key_version,
+            N = row.key_n,
+            E = row.key_e,
+            D = row.key_d,
+            P = row.key_p,
+            Q = row.key_q,
+            Dp = row.key_dp,
+            Dq = row.key_dq,
+            Qi = row.key_qi,
             KeyOperations = row.key_operations is null
                             ? null
                             : System.Text.Json.JsonSerializer.Deserialize<
@@ -389,23 +346,31 @@ public sealed class KeyVaultKeyService
         };
 
         // Eagerly hydrate so crypto calls work immediately
-        if (jwk.KeyType == "RSA") jwk.HydrateRsaFromDb();
+        if (jwk.KeyType == "RSA")
+            jwk.HydrateRsaFromDb();
 
         KeyAttributesModel? attributes = row.key_attributes is null
                          ? null
-                         : System.Text.Json.JsonSerializer.Deserialize<KeyAttributesModel>(row.key_attributes);
+                         : System.Text.Json.JsonSerializer.Deserialize<KeyAttributesModel>(row.key_attributes)
+        ;
 
         object? tags = row.key_tags is null
                    ? null
-                   : System.Text.Json.JsonSerializer.Deserialize<object>(row.key_tags);
+                   : System.Text.Json.JsonSerializer.Deserialize<object>(row.key_tags)
+        ;
 
-        return new KeyResponse { Key = jwk, Attributes = attributes, Tags = tags };
+        return new KeyResponse()
+        {
+            Key = jwk,
+            Attributes = attributes,
+            Tags = tags
+        };
     }
 
     // ── Dapper row type ──────────────────────────────────────────────────────
     // ReSharper disable InconsistentNaming
     private sealed record VaultKeyRow(
-        long   key_id,
+        long key_id,
         long key_app_id,
         string key_name,
         string key_version,
@@ -422,7 +387,7 @@ public sealed class KeyVaultKeyService
         string? key_crv,
         string? key_x,
         string? key_y,
-        int?    key_size,
+        int? key_size,
         string? key_operations,
         string? key_attributes,
         string? key_tags,
