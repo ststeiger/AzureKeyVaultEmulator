@@ -254,6 +254,7 @@ public sealed class KeyVaultKeyService
                  __version = version,
                  __key_type = model.KeyType,
                  __key_identifier = identifier,
+                 __key_size = model.KeySize,
 
                  __n = jwk.N,
                  __e = jwk.E,
@@ -264,7 +265,6 @@ public sealed class KeyVaultKeyService
                  __dq = jwk.Dq,
                  __qi = jwk.Qi,
 
-                 __key_size = model.KeySize,
                  __key_operations = System.Text.Json.JsonSerializer.Serialize(model.KeyOperations),
                  __key_attributes = System.Text.Json.JsonSerializer.Serialize(model.KeyAttributes),
                  __key_tags = System.Text.Json.JsonSerializer.Serialize(model.Tags),

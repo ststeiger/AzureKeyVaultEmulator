@@ -101,6 +101,7 @@ public sealed class KeyVaultSecretService
 
         using System.Data.Common.DbConnection conn = await _db.OpenAsync(ct);
 
+
         await conn.ExecuteAsync(
             "secrets.usp_secret_upsert_version",
              new
@@ -116,6 +117,7 @@ public sealed class KeyVaultSecretService
              },
             commandType: System.Data.CommandType.StoredProcedure
         );
+
 
         return new SecretResponse()
         {

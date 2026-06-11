@@ -165,8 +165,8 @@ internal class Program
 
 
         // ── Database ─────────────────────────────────────────────────────────────────
-        // string connectionString = builder.Configuration.GetConnectionString("Postgres")
-        string connectionString = builder.Configuration.GetConnectionString("MS")
+        string connectionString = builder.Configuration.GetConnectionString("Postgres")
+        // string connectionString = builder.Configuration.GetConnectionString("MS")
             ?? throw new System.InvalidOperationException("Missing 'ConnectionStrings:Postgres' in appsettings.");
 
         builder.Services.AddSingleton<IDbConnectionFactory>(

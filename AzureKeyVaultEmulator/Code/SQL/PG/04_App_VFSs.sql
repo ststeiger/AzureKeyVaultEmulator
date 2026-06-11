@@ -2,18 +2,18 @@
 CREATE OR REPLACE FUNCTION "authentication".get_token_context(__token text)
 RETURNS TABLE
 (
-    app_id       integer,
+    app_id       bigint,
     app_slug     text,
-    tenant_id    integer,
+    tenant_id    bigint,
     tenant_slug  text
 )
 LANGUAGE sql
 AS $$
     SELECT
-        a.app_id,
-        a.app_slug,
-        ten.tenant_id,
-        ten.tenant_slug
+         a.app_id
+        ,a.app_slug
+        ,ten.tenant_id
+        ,ten.tenant_slug
     FROM api_tokens AS tok
     JOIN applications AS a ON a.app_id = tok.app_id
     JOIN tenants AS ten ON ten.tenant_id = a.tenant_id
@@ -47,6 +47,3 @@ AS $$
     WHERE t.tenant_slug = __tenant_slug
     AND a.app_slug = __app_slug
 $$;
-
-GO
-

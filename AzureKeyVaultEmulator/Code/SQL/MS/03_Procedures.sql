@@ -1,4 +1,12 @@
 
+-- DROP PROCEDURE IF EXISTS secrets.usp_secret_delete;
+-- DROP PROCEDURE IF EXISTS secrets.usp_secret_upsert_version;
+-- DROP PROCEDURE IF EXISTS keys.usp_key_delete;
+-- DROP PROCEDURE IF EXISTS keys.usp_key_version_create;
+
+GO 
+
+
 IF NOT EXISTS 
 (
     SELECT 1 FROM INFORMATION_SCHEMA.ROUTINES AS isr 
@@ -112,7 +120,7 @@ BEGIN
 END
 
 
-
+GO
 
 
 IF NOT EXISTS 
@@ -136,6 +144,7 @@ ALTER PROCEDURE keys.usp_key_version_create
     ,@__version nvarchar(255)
     ,@__key_type nvarchar(50)
     ,@__key_identifier nvarchar(255)
+    ,@__key_size int 
 
     ,@__n nvarchar(MAX) = NULL
     ,@__e nvarchar(MAX) = NULL
@@ -145,8 +154,7 @@ ALTER PROCEDURE keys.usp_key_version_create
     ,@__dp nvarchar(MAX) = NULL
     ,@__dq nvarchar(MAX) = NULL
     ,@__qi nvarchar(MAX) = NULL
-
-    ,@__key_size int 
+     
     ,@__key_operations nvarchar(MAX) = NULL
     ,@__key_attributes nvarchar(MAX) = NULL
     ,@__key_tags nvarchar(MAX) = NULL
@@ -231,7 +239,7 @@ IF NOT EXISTS
     AND isr.SPECIFIC_SCHEMA = 'keys' 
 )
 BEGIN
-    EXECUTE('CREATE PROCEDURE keys.usp_key_delete AS ;');
+    EXECUTE('CREATE PROCEDURE keys.usp_key_delete AS;');
 END
 
 

@@ -163,7 +163,7 @@ BEGIN
             ON DELETE CASCADE
 
         ,CONSTRAINT uq_vault_keys_name_version
-            UNIQUE (key_app_id, key_name, key_version)
+            UNIQUE (key_app_id, "key_name", key_version)
     );
 END
 GO

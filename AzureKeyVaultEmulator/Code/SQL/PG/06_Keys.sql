@@ -43,9 +43,6 @@ AS $$
 $$;
 
 
-GO
-
-
 CREATE OR REPLACE FUNCTION keys.tvf_key_version
 (
      __app_id bigint
@@ -63,8 +60,6 @@ AS $$
     AND key_deleted_at IS NULL 
 $$;
 
-
-GO 
 
 
 CREATE OR REPLACE FUNCTION keys.tvf_key_list
@@ -101,7 +96,6 @@ AS $$
     AND key_deleted_at IS NULL 
 $$;
 
-GO 
 
 
 CREATE OR REPLACE FUNCTION keys.tvf_key_versions
@@ -138,7 +132,4 @@ AS $$
     AND "key_name" = __name
     AND key_deleted_at IS NULL
 $$;
-
-
-GO 
 

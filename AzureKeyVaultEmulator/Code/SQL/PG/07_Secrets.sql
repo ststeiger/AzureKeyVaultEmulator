@@ -1,5 +1,5 @@
 
-CREATE OR REPLACE FUNCTION tvf_secret_latest
+CREATE OR REPLACE FUNCTION secrets.tvf_secret_latest
 (
      __app_id bigint
     ,__name text
@@ -16,10 +16,9 @@ AS $$
 $$;
 
 
-GO
 
 
-CREATE OR REPLACE FUNCTION tvf_secret_version
+CREATE OR REPLACE FUNCTION secrets.tvf_secret_version
 (
      __app_id bigint 
     ,__name text 
@@ -36,10 +35,8 @@ AS $$
     AND secret_deleted_at IS NULL
 $$;
 
-GO
 
-
-CREATE OR REPLACE FUNCTION tvf_secret_list
+CREATE OR REPLACE FUNCTION secrets.tvf_secret_list
 (
     __app_id bigint
 )
@@ -72,7 +69,6 @@ AS $$
 $$;
 
 
-GO 
 
 CREATE OR REPLACE FUNCTION secrets.tvf_secret_history
 (

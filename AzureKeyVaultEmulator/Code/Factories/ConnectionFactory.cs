@@ -26,8 +26,8 @@ public sealed class ConnectionFactory
         System.Threading.CancellationToken ct = default
     )
     {
-        // System.Data.Common.DbConnection conn = new Npgsql.NpgsqlConnection(this.m_connectionString);
-        System.Data.Common.DbConnection conn = new Microsoft.Data.SqlClient.SqlConnection (this.m_connectionString);
+        System.Data.Common.DbConnection conn = new Npgsql.NpgsqlConnection(this.m_connectionString);
+        // System.Data.Common.DbConnection conn = new Microsoft.Data.SqlClient.SqlConnection (this.m_connectionString);
 
         if (conn.State != System.Data.ConnectionState.Open)
             await conn.OpenAsync(ct);
