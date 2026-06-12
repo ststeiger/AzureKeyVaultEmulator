@@ -1,8 +1,7 @@
 
 namespace AzureKeyVaultEmulator.Secrets.Endpoints;
 
-using AzureKeyVaultEmulator.Secrets.Models;
-using AzureKeyVaultEmulator.Secrets.Services;
+
 using Microsoft.AspNetCore.Builder; // for Map*
 
 
@@ -14,16 +13,16 @@ public static class SecretEndpoints
     )
     {
         // ── Set (PUT) secret ─────────────────────────────────────────────────
-#if true 
+#if true  
 
         app.MapPut("/secrets/{name}", async (
                 string name,
-                SetSecretModel body, 
-                IKeyVaultSecretService svc,
+                Models.SetSecretModel body, 
+                Services.IKeyVaultSecretService svc,
                 System.Threading.CancellationToken ct
         ) =>
         {
-            SecretResponse result = await svc.SetSecretAsync(name, body, ct);
+            Models.SecretResponse result = await svc.SetSecretAsync(name, body, ct);
             return Microsoft.AspNetCore.Http.Results.Ok(result);
         }).RequireAuthorization();
 #else
@@ -31,7 +30,7 @@ public static class SecretEndpoints
         app.MapPut("/secrets/{name}", async (
             string name,
             Microsoft.AspNetCore.Http.HttpContext ctx,
-            IKeyVaultSecretService svc,
+            Services.IKeyVaultSecretService svc,
             System.Threading.CancellationToken ct
             ) =>
         {
@@ -61,14 +60,14 @@ public static class SecretEndpoints
             };
 
 
-            // // SetSecretModel? body = await ctx.Request.ReadFromJsonAsync<SetSecretModel>(ct);
-            // SetSecretModel? body = await Microsoft.AspNetCore.Http.HttpRequestJsonExtensions.ReadFromJsonAsync<SetSecretModel>(ctx.Request, ct);
-            SetSecretModel? body = System.Text.Json.JsonSerializer.Deserialize<SetSecretModel>(rawBody, options);
+            // // Models.SetSecretModel? body = await ctx.Request.ReadFromJsonAsync<Models.SetSecretModel>(ct);
+            // Models.SetSecretModel? body = await Microsoft.AspNetCore.Http.HttpRequestJsonExtensions.ReadFromJsonAsync<Models.SetSecretModel>(ctx.Request, ct);
+            Models.SetSecretModel? body = System.Text.Json.JsonSerializer.Deserialize<Models.SetSecretModel>(rawBody, options);
 
             if (body is null)
                 return Microsoft.AspNetCore.Http.Results.BadRequest();
 
-            SecretResponse result = await svc.SetSecretAsync(name, body, ct);
+            Models.SecretResponse result = await svc.SetSecretAsync(name, body, ct);
             return Microsoft.AspNetCore.Http.Results.Ok(result);
         }).RequireAuthorization();
 #endif
@@ -76,13 +75,13 @@ public static class SecretEndpoints
         // ── Get secret (latest version) ──────────────────────────────────────
         app.MapGet("/secrets/{name}", async (
                 string name,
-                IKeyVaultSecretService svc,
+                Services.IKeyVaultSecretService svc,
                 System.Threading.CancellationToken ct
         ) =>
         {
             try
             {
-                SecretResponse? result = await svc.GetAsync(name, ct);
+                Models.SecretResponse? result = await svc.GetAsync(name, ct);
                 return result is null ?
                       Microsoft.AspNetCore.Http.Results.NotFound()
                     : Microsoft.AspNetCore.Http.Results.Ok(result)
@@ -100,11 +99,11 @@ public static class SecretEndpoints
         app.MapGet("/secrets/{name}/{version}", async (
                 string name,
                 string version,
-                IKeyVaultSecretService svc,
+                Services.IKeyVaultSecretService svc,
                 System.Threading.CancellationToken ct
         ) =>
         {
-            SecretResponse? result = await svc.GetAsync(name, version, ct);
+            Models.SecretResponse? result = await svc.GetAsync(name, version, ct);
             return result is null ? 
                   Microsoft.AspNetCore.Http.Results.NotFound() 
                 : Microsoft.AspNetCore.Http.Results.Ok(result)
@@ -114,7 +113,7 @@ public static class SecretEndpoints
 
         // ── List secret (latest version) ──────────────────────────────────────
         app.MapGet("/secrets", async (
-                IKeyVaultSecretService svc,
+                Services.IKeyVaultSecretService svc,
                 System.Threading.CancellationToken ct
         ) =>
         {
@@ -128,7 +127,7 @@ public static class SecretEndpoints
 
         app.MapGet("/secrets/{name}/versions", async (
                 string name,
-                IKeyVaultSecretService svc,
+                Services.IKeyVaultSecretService svc,
                 System.Threading.CancellationToken ct) =>
         {
             PagedResponse<SecretListItem> result = await svc.ListVersionsAsync(name, ct);
@@ -139,7 +138,7 @@ public static class SecretEndpoints
         // DELETE 
         app.MapDelete("/secrets/{name}", async (
                 string name,
-                IKeyVaultSecretService svc,
+                Services.IKeyVaultSecretService svc,
                 System.Threading.CancellationToken ct
         ) =>
         {

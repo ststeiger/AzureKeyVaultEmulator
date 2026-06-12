@@ -103,22 +103,3 @@ CREATE INDEX IF NOT EXISTS idx_keys_app_name    ON vault_keys   (key_app_id, key
 CREATE INDEX IF NOT EXISTS idx_keys_latest      ON vault_keys   (key_app_id, key_name, key_is_latest);
 CREATE INDEX IF NOT EXISTS idx_secrets_app_name ON vault_secrets(secret_app_id, secret_name);
 CREATE INDEX IF NOT EXISTS idx_secrets_latest   ON vault_secrets(secret_app_id, secret_name, secret_is_latest);
-
-
--- ── Seed: default tenant + app so the emulator works out of the box ─
-INSERT INTO tenants  (tenant_slug, display_name) 
-VALUES ('local', 'Local Dev Tenant');
-
-
-INSERT INTO applications (tenant_id, app_slug, display_name)
-SELECT tenant_id, 'default', 'Default Vault'
-FROM tenants WHERE tenant_slug = 'local';
-
-
-INSERT INTO api_tokens (app_id, token_hash, label) 
-VALUES 
-(
-     1 
-    ,encode(sha256('eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyLCJleHAiOjE4OTAyMzkwMjIsImlzcyI6Imh0dHBzOi8vbG9jYWxob3N0OjUwMDEvIn0.bHLeGTRqjJrmIJbErE-1Azs724E5ibzvrIc-UQL6pws'::bytea), 'hex') 
-    ,'dev' 
-); 

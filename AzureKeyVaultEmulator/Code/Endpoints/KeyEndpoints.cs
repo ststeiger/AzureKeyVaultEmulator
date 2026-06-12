@@ -1,13 +1,13 @@
 
 namespace AzureKeyVaultEmulator.Keys.Endpoints;
 
-using AzureKeyVaultEmulator.Keys.Models;
-using AzureKeyVaultEmulator.Keys.Services;
 using Microsoft.AspNetCore.Builder; // for Map*
 
 
 public static class KeyEndpoints
 {
+
+
     public static Microsoft.AspNetCore.Routing.IEndpointRouteBuilder 
         MapKeyEndpoints(
         this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder app
@@ -16,23 +16,23 @@ public static class KeyEndpoints
         // ── Create key ───────────────────────────────────────────────────────
         app.MapPost("/keys/{name}/create", async (
                 string name,
-                CreateKeyModel body,
-                IKeyVaultKeyService svc,
+                Models.CreateKeyModel body,
+                Services.IKeyVaultKeyService svc,
                 System.Threading.CancellationToken ct
         ) =>
         {
-            KeyResponse result = await svc.CreateKeyAsync(name, body, ct);
+            Models.KeyResponse result = await svc.CreateKeyAsync(name, body, ct);
             return Microsoft.AspNetCore.Http.Results.Ok(result);
         }).RequireAuthorization();
 
         // ── Get key (latest version) ─────────────────────────────────────────
         app.MapGet("/keys/{name}", async (
                 string name,
-                IKeyVaultKeyService svc,
+                Services.IKeyVaultKeyService svc,
                 System.Threading.CancellationToken ct
         ) =>
         {
-            KeyResponse? result = await svc.GetAsync(name, ct);
+            Models.KeyResponse? result = await svc.GetAsync(name, ct);
             return result is null ? 
                   Microsoft.AspNetCore.Http.Results.NotFound() 
                 : Microsoft.AspNetCore.Http.Results.Ok(result)
@@ -43,11 +43,11 @@ public static class KeyEndpoints
         app.MapGet("/keys/{name}/{version}", async (
                 string name,
                 string version,
-                IKeyVaultKeyService svc,
+                Services.IKeyVaultKeyService svc,
                 System.Threading.CancellationToken ct
         ) =>
         {
-            KeyResponse? result = await svc.GetAsync(name, version, ct);
+            Models.KeyResponse? result = await svc.GetAsync(name, version, ct);
             return result is null ?
                   Microsoft.AspNetCore.Http.Results.NotFound() 
                 : Microsoft.AspNetCore.Http.Results.Ok(result)
@@ -56,7 +56,7 @@ public static class KeyEndpoints
 
 
         app.MapGet("/keys", async (
-            IKeyVaultKeyService svc,
+            Services.IKeyVaultKeyService svc,
             System.Threading.CancellationToken ct
         ) =>
         {
@@ -66,7 +66,7 @@ public static class KeyEndpoints
 
         app.MapGet("/keys/{name}/versions", async (
                 string name,
-                IKeyVaultKeyService svc,
+                Services.IKeyVaultKeyService svc,
                 System.Threading.CancellationToken ct
         ) =>
         {
@@ -78,7 +78,7 @@ public static class KeyEndpoints
         // DELETE
         app.MapDelete("/keys/{name}", async (
             string name,
-            IKeyVaultKeyService svc,
+            Services.IKeyVaultKeyService svc,
             System.Threading.CancellationToken ct
         ) =>
         {
@@ -93,14 +93,14 @@ public static class KeyEndpoints
         app.MapPost("/keys/{name}/{version}/encrypt", async (
                 string name,
                 string version,
-                KeyOperationParameters body,
-                IKeyVaultKeyService svc,
+                Models.KeyOperationParameters body,
+                Services.IKeyVaultKeyService svc,
                 System.Threading.CancellationToken ct
         ) =>
         {
             try
             {
-                KeyOperationResult result = await svc.EncryptAsync(name, version, body, ct);
+                Models.KeyOperationResult result = await svc.EncryptAsync(name, version, body, ct);
                 return Microsoft.AspNetCore.Http.Results.Ok(result);
             }
             catch (System.Collections.Generic.KeyNotFoundException)
@@ -113,14 +113,14 @@ public static class KeyEndpoints
         app.MapPost("/keys/{name}/{version}/decrypt", async (
                 string name,
                 string version,
-                KeyOperationParameters body,
-                IKeyVaultKeyService svc,
+                Models.KeyOperationParameters body,
+                Services.IKeyVaultKeyService svc,
                 System.Threading.CancellationToken ct
         ) =>
         {
             try
             {
-                KeyOperationResult result = await svc.DecryptAsync(name, version, body, ct);
+                Models.KeyOperationResult result = await svc.DecryptAsync(name, version, body, ct);
                 return Microsoft.AspNetCore.Http.Results.Ok(result);
             }
             catch (System.Collections.Generic.KeyNotFoundException)

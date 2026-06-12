@@ -1,4 +1,41 @@
 
+CREATE OR ALTER PROCEDURE "authentication".insert_api_token 
+( 
+      @__app_id int 
+    , @__token varchar(MAX) 
+    , @__label nvarchar(100) 
+) 
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    INSERT INTO dbo.api_tokens
+    (
+		 app_id 
+		,token_hash 
+		,"label" 
+    )
+    VALUES
+    (
+         @__app_id
+        ,CONVERT
+        (
+               varchar(64)
+              ,HASHBYTES
+                (
+                     'SHA2_256'
+                    ,@__token
+                )
+              , 2
+        ) 
+       ,@__label
+    );
+END;
+
+
+GO
+
+
 CREATE OR ALTER FUNCTION "authentication".get_token_context 
 (
     @__token varchar(MAX)
@@ -27,22 +64,5 @@ RETURN
         OR 
 		tok.expires_at > CURRENT_TIMESTAMP 
     )
-);
-GO
-
-CREATE OR ALTER FUNCTION applications.tvf_resolve_app_id
-(
-     @__tenant_slug nvarchar(128)
-    ,@__app_slug nvarchar(128)
-)
-RETURNS TABLE
-AS
-RETURN
-(
-    SELECT a.app_id 
-    FROM dbo.applications AS a 
-    JOIN dbo.tenants AS t ON t.tenant_id = a.tenant_id 
-    WHERE t.tenant_slug = @__tenant_slug
-    AND a.app_slug = @__app_slug
 );
 GO

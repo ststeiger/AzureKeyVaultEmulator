@@ -1,4 +1,32 @@
 
+CREATE OR REPLACE PROCEDURE "authentication".insert_api_token
+(
+      IN __app_id integer
+    , IN __token text
+    , IN __label varchar(100)
+)
+LANGUAGE plpgsql
+AS
+$$
+BEGIN
+    INSERT INTO api_tokens
+    (
+         app_id 
+        ,token_hash 
+        ,"label" 
+    )
+    SELECT 
+         __app_id AS app_id 
+		 -- CREATE EXTENSION IF NOT EXISTS pgcrypto; 
+		 --,encode( digest(__token, 'sha256'), 'hex' ) AS token_hash 
+		 ,encode(sha256(__token::bytea), 'hex') 
+        ,__label AS "label"  
+    ;
+END;
+$$;
+
+
+
 CREATE OR REPLACE FUNCTION "authentication".get_token_context(__token text)
 RETURNS TABLE
 (
@@ -27,23 +55,4 @@ AS $$
         tok.expires_at IS NULL
         OR tok.expires_at > CURRENT_TIMESTAMP
     );
-$$;
-
-
-CREATE OR REPLACE FUNCTION applications.tvf_resolve_app_id
-(
-     __tenant_slug text
-    ,__app_slug    text
-)
-RETURNS TABLE
-(
-    app_id bigint
-)
-LANGUAGE sql
-AS $$
-    SELECT a.app_id
-    FROM applications AS a
-    JOIN tenants AS t ON t.tenant_id = a.tenant_id
-    WHERE t.tenant_slug = __tenant_slug
-    AND a.app_slug = __app_slug
 $$;

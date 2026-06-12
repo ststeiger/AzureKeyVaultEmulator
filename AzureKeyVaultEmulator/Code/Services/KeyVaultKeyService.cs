@@ -1,40 +1,35 @@
 
 namespace AzureKeyVaultEmulator.Keys.Services;
 
-
-using AzureKeyVaultEmulator.Data;
-using AzureKeyVaultEmulator.Keys.Factories;
-using AzureKeyVaultEmulator.Keys.Models;
-
 using Dapper;
 
 
 public interface IKeyVaultKeyService
 {
-    System.Threading.Tasks.Task<KeyResponse?> GetAsync(
+    System.Threading.Tasks.Task<Models.KeyResponse?> GetAsync(
         string name,
         System.Threading.CancellationToken ct = default
     );
-    System.Threading.Tasks.Task<KeyResponse?> GetAsync(
+    System.Threading.Tasks.Task<Models.KeyResponse?> GetAsync(
         string name,
         string version,
         System.Threading.CancellationToken ct = default
     );
-    System.Threading.Tasks.Task<KeyResponse> CreateKeyAsync(
+    System.Threading.Tasks.Task<Models.KeyResponse> CreateKeyAsync(
         string name,
-        CreateKeyModel key,
+        Models.CreateKeyModel key,
         System.Threading.CancellationToken ct = default
     );
-    System.Threading.Tasks.Task<KeyOperationResult> EncryptAsync(
+    System.Threading.Tasks.Task<Models.KeyOperationResult> EncryptAsync(
         string name,
         string version,
-        KeyOperationParameters p,
+        Models.KeyOperationParameters p,
         System.Threading.CancellationToken ct = default
     );
-    System.Threading.Tasks.Task<KeyOperationResult> DecryptAsync(
+    System.Threading.Tasks.Task<Models.KeyOperationResult> DecryptAsync(
         string name,
         string version,
-        KeyOperationParameters p,
+        Models.KeyOperationParameters p,
         System.Threading.CancellationToken ct = default
     );
 
@@ -57,13 +52,13 @@ public interface IKeyVaultKeyService
 public sealed class KeyVaultKeyService
     : IKeyVaultKeyService
 {
-    private readonly IDbConnectionFactory m_db;
-    private readonly IAppContextResolver m_app;
+    private readonly Data.IDbConnectionFactory m_db;
+    private readonly Data.IAppContextResolver m_app;
     private readonly Microsoft.AspNetCore.Http.IHttpContextAccessor m_http;
 
     public KeyVaultKeyService(
-        IDbConnectionFactory db,
-        IAppContextResolver app,
+        Data.IDbConnectionFactory db,
+        Data.IAppContextResolver app,
         Microsoft.AspNetCore.Http.IHttpContextAccessor http
     )
     {
@@ -74,7 +69,7 @@ public sealed class KeyVaultKeyService
 
     // ── GET (latest version) ─────────────────────────────────────────────────
 
-    public async System.Threading.Tasks.Task<KeyResponse?> GetAsync(
+    public async System.Threading.Tasks.Task<Models.KeyResponse?> GetAsync(
         string name,
         System.Threading.CancellationToken ct = default
     )
@@ -94,7 +89,7 @@ public sealed class KeyVaultKeyService
 
     // ── GET (specific version) ───────────────────────────────────────────────
 
-    public async System.Threading.Tasks.Task<KeyResponse?> GetAsync(
+    public async System.Threading.Tasks.Task<Models.KeyResponse?> GetAsync(
         string name,
         string version,
         System.Threading.CancellationToken ct = default
@@ -177,7 +172,8 @@ public sealed class KeyVaultKeyService
     {
         KeyIdentifier = row.key_identifier,
         Attributes = row.key_attributes is null ? null
-                        : System.Text.Json.JsonSerializer.Deserialize<KeyAttributesModel>(row.key_attributes),
+                        : System.Text.Json.JsonSerializer.Deserialize<
+                            Models.KeyAttributesModel>(row.key_attributes),
         Tags = row.key_tags is null ? null
                         : System.Text.Json.JsonSerializer.Deserialize<object>(row.key_tags),
     };
@@ -192,7 +188,7 @@ public sealed class KeyVaultKeyService
         using System.Data.Common.DbConnection conn = await this.m_db.OpenAsync(ct);
 
         // fetch first so we can return the deleted object
-        KeyResponse? existing = await GetAsync(name, ct);
+        Models.KeyResponse? existing = await GetAsync(name, ct);
         if (existing is null)
             return null;
 
@@ -220,19 +216,27 @@ public sealed class KeyVaultKeyService
 
     // ── CREATE ───────────────────────────────────────────────────────────────
 
-    public async System.Threading.Tasks.Task<KeyResponse> CreateKeyAsync(
+    public async System.Threading.Tasks.Task<Models.KeyResponse> CreateKeyAsync(
         string name,
-        CreateKeyModel model,
+        Models.CreateKeyModel model,
         System.Threading.CancellationToken ct = default
     )
     {
         long appId = await this.m_app.ResolveAppIdAsync(ct);
 
-        JsonWebKeyModel jwk = model.KeyType switch
+        Models.JsonWebKeyModel jwk;
+
+        switch (model.KeyType)
         {
-            "RSA" => new JsonWebKeyModel(RsaKeyFactory.CreateRsaKey(model.KeySize)),
-            _ => throw new System.NotImplementedException($"KeyType '{model.KeyType}' is not supported")
-        };
+            case "RSA":
+                jwk = new Models.JsonWebKeyModel(
+                    Factories.RsaKeyFactory.CreateRsaKey(model.KeySize)
+                );
+                break;
+
+            default:
+                throw new System.NotImplementedException($"KeyType '{model.KeyType}' is not supported");
+        } // End Switch 
 
         string version = System.Guid.NewGuid().ToString("N");
         string identifier = BuildUri("keys", name, version);
@@ -272,7 +276,7 @@ public sealed class KeyVaultKeyService
              commandType: System.Data.CommandType.StoredProcedure
          );
 
-        return new KeyResponse
+        return new Models.KeyResponse()
         {
             Key = jwk,
             Attributes = model.KeyAttributes,
@@ -282,34 +286,41 @@ public sealed class KeyVaultKeyService
 
     // ── ENCRYPT ──────────────────────────────────────────────────────────────
 
-    public async System.Threading.Tasks.Task<KeyOperationResult> EncryptAsync(
+    public async System.Threading.Tasks.Task<Models.KeyOperationResult> EncryptAsync(
         string name,
         string version,
-        KeyOperationParameters p,
+        Models.KeyOperationParameters p,
         System.Threading.CancellationToken ct = default
     )
     {
-        KeyResponse key = await GetAsync(name, version, ct)
+        Models.KeyResponse key = await GetAsync(name, version, ct)
                   ?? throw new System.Collections.Generic.KeyNotFoundException($"Key '{name}/{version}' not found.");
 
         string encrypted = Microsoft.IdentityModel.Tokens.Base64UrlEncoder.Encode(key.Key!.Encrypt(p));
-        return new KeyOperationResult { KeyIdentifier = key.Key.KeyIdentifier, Data = encrypted };
+        
+        return new Models.KeyOperationResult() { 
+            KeyIdentifier = key.Key.KeyIdentifier, 
+            Data = encrypted 
+        };
     }
 
     // ── DECRYPT ──────────────────────────────────────────────────────────────
 
-    public async System.Threading.Tasks.Task<KeyOperationResult> DecryptAsync(
+    public async System.Threading.Tasks.Task<Models.KeyOperationResult> DecryptAsync(
         string name,
         string version,
-        KeyOperationParameters p,
+        Models.KeyOperationParameters p,
         System.Threading.CancellationToken ct = default
     )
     {
-        KeyResponse key = await GetAsync(name, version, ct)
+        Models.KeyResponse key = await GetAsync(name, version, ct)
                   ?? throw new System.Collections.Generic.KeyNotFoundException($"Key '{name}/{version}' not found.");
 
         string decrypted = key.Key!.Decrypt(p);
-        return new KeyOperationResult { KeyIdentifier = key.Key.KeyIdentifier, Data = decrypted };
+        return new Models.KeyOperationResult() { 
+            KeyIdentifier = key.Key.KeyIdentifier, 
+            Data = decrypted 
+        };
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────
@@ -322,9 +333,9 @@ public sealed class KeyVaultKeyService
                .Uri.ToString();
     }
 
-    private static KeyResponse MapToResponse(VaultKeyRow row)
+    private static Models.KeyResponse MapToResponse(VaultKeyRow row)
     {
-        JsonWebKeyModel jwk = new JsonWebKeyModel()
+        Models.JsonWebKeyModel jwk = new Models.JsonWebKeyModel()
         {
             KeyType = row.key_type,
             KeyIdentifier = row.key_identifier,
@@ -349,9 +360,10 @@ public sealed class KeyVaultKeyService
         if (jwk.KeyType == "RSA")
             jwk.HydrateRsaFromDb();
 
-        KeyAttributesModel? attributes = row.key_attributes is null
+        Models.KeyAttributesModel? attributes = row.key_attributes is null
                          ? null
-                         : System.Text.Json.JsonSerializer.Deserialize<KeyAttributesModel>(row.key_attributes)
+                         : System.Text.Json.JsonSerializer.Deserialize<
+                             Models.KeyAttributesModel>(row.key_attributes)
         ;
 
         object? tags = row.key_tags is null
@@ -359,7 +371,7 @@ public sealed class KeyVaultKeyService
                    : System.Text.Json.JsonSerializer.Deserialize<object>(row.key_tags)
         ;
 
-        return new KeyResponse()
+        return new Models.KeyResponse()
         {
             Key = jwk,
             Attributes = attributes,

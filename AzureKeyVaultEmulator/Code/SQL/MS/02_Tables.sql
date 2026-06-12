@@ -24,9 +24,9 @@ DROP SEQUENCE IF EXISTS dbo.seq_api_tokens;
 
 
 
-/* =========================
-   SEQUENCES (idempotent)
-   ========================= */
+-- =========================
+-- SEQUENCES (idempotent)
+-- ========================= 
 
 IF NOT EXISTS (SELECT 1 FROM sys.sequences WHERE name = 'seq_tenants' AND schema_id = SCHEMA_ID('dbo'))
     CREATE SEQUENCE dbo.seq_tenants
@@ -64,9 +64,9 @@ IF NOT EXISTS (SELECT 1 FROM sys.sequences WHERE name = 'seq_api_tokens' AND sch
 GO
 
 
-/* =========================
-   TABLE: tenants
-   ========================= */
+-- =========================
+-- TABLE: tenants
+-- ========================= 
 
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'tenants' AND schema_id = SCHEMA_ID('dbo'))
 BEGIN
@@ -84,9 +84,9 @@ END
 GO
 
 
-/* =========================
-   TABLE: applications
-   ========================= */
+-- =========================
+-- TABLE: applications
+-- ========================= 
 
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'applications' AND schema_id = SCHEMA_ID('dbo'))
 BEGIN
@@ -112,10 +112,9 @@ BEGIN
 END
 GO
 
-
-/* =========================
-   TABLE: vault_keys
-   ========================= */
+-- =========================
+-- TABLE: vault_keys
+-- ========================= 
 
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'vault_keys' AND schema_id = SCHEMA_ID('dbo'))
 BEGIN
@@ -168,10 +167,9 @@ BEGIN
 END
 GO
 
-
-/* =========================
-   TABLE: vault_secrets
-   ========================= */
+-- =========================
+-- TABLE: vault_secrets
+-- ========================= 
 
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'vault_secrets' AND schema_id = SCHEMA_ID('dbo'))
 BEGIN
@@ -207,10 +205,9 @@ BEGIN
 END
 GO
 
-
-/* =========================
-   TABLE: api_tokens
-   ========================= */
+-- =========================
+-- TABLE: api_tokens
+-- ========================= 
 
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'api_tokens' AND schema_id = SCHEMA_ID('dbo'))
 BEGIN
@@ -248,25 +245,8 @@ INSERT INTO applications (tenant_id, app_slug, display_name)
 SELECT tenant_id, 'default', 'Default Vault'
 FROM tenants WHERE tenant_slug = 'local';
 
-
-INSERT INTO api_tokens
-(
-     app_id 
-    ,token_hash 
-    ,"label" 
-)
-VALUES
-(
-    1,
-    CONVERT
-	(
-		varchar(64)
-		,HASHBYTES
-		(
-            'SHA2_256',
-            'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyLCJleHAiOjE4OTAyMzkwMjIsImlzcyI6Imh0dHBzOi8vbG9jYWxob3N0OjUwMDEvIn0.bHLeGTRqjJrmIJbErE-1Azs724E5ibzvrIc-UQL6pws'
-        )
-		,2
-    )
-	,'dev'
-);
+EXEC authentication.insert_api_token
+      @__app_id = 1
+    , @__token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyLCJleHAiOjE4OTAyMzkwMjIsImlzcyI6Imh0dHBzOi8vbG9jYWxob3N0OjUwMDEvIn0.bHLeGTRqjJrmIJbErE-1Azs724E5ibzvrIc-UQL6pws'
+    , @__label = 'dev'
+;

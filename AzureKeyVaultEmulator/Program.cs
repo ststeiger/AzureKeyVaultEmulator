@@ -1,36 +1,17 @@
 
 namespace AzureKeyVaultEmulator;
 
-using AzureKeyVaultEmulator.Data;
-using AzureKeyVaultEmulator.Keys.Endpoints;
-using AzureKeyVaultEmulator.Keys.Services;
-using AzureKeyVaultEmulator.Secrets.Endpoints;
-using AzureKeyVaultEmulator.Secrets.Services;
-
+using AzureKeyVaultEmulator.Keys.Endpoints; // for MapKeyEndpoints
+using AzureKeyVaultEmulator.Secrets.Endpoints; // for MapSecretEndpoints
 using Microsoft.AspNetCore.Builder; // Use*
 using Microsoft.Extensions.Configuration; // for GetConnectionString
 using Microsoft.Extensions.DependencyInjection; // for Add*, Configure*
 
 
-
-public class AuthenticationSettings
-{
-    public string? ApiKey { get; set; }
-    public int TimeoutSeconds { get; set; }
-}
-
-
-public class ApiSettings
-{
-    public string? BaseUrl { get; set; }
-    public int RetryCount { get; set; }
-    public AuthenticationSettings? Authentication { get; set; }
-}
-
 internal class Program
 {
 
-    
+
     internal static string? GetUserSecretsId(System.Reflection.Assembly assembly)
     {
         // Get all custom attributes of the specified type
@@ -43,14 +24,12 @@ internal class Program
         foreach (object attribute in attributes)
         {
             if (attribute is Microsoft.Extensions.Configuration.UserSecrets.UserSecretsIdAttribute userSecretsAttribute)
-            {
                 return userSecretsAttribute.UserSecretsId;
-            }
-        }
+        } // Next attribute 
 
         // Return null if no attribute was found
         return null;
-    }
+    } // End Function GetUserSecretsId 
 
     // Windows: %APPDATA%\Microsoft\UserSecrets\AzureKeyVault\secrets.json
     // aka 
@@ -105,7 +84,7 @@ internal class Program
                 System.Console.WriteLine("Couldn't create UserSecrets folder - ignoring error.");
             }
         }
-    }
+    } // End Sub CreateUserSecretsFolder 
 
     internal static async System.Threading.Tasks.Task<int> Main(string[] args)
     {
@@ -123,9 +102,9 @@ internal class Program
 
 
         builder.Configuration.AddSystemdCredentials(
-            delegate(SystemdCredentialsConfigurationSource options)
+            delegate (SystemdCredentialsConfigurationSource options)
             {
-                options.KeyMapper = delegate(string credentialName)
+                options.KeyMapper = delegate (string credentialName)
                 {
                     string normalizedName = credentialName.ToLowerInvariant();
 
@@ -169,16 +148,25 @@ internal class Program
         // string connectionString = builder.Configuration.GetConnectionString("MS")
             ?? throw new System.InvalidOperationException("Missing 'ConnectionStrings:Postgres' in appsettings.");
 
-        builder.Services.AddSingleton<IDbConnectionFactory>(
-         _ => new ConnectionFactory(connectionString));
-        
+        builder.Services.AddSingleton<Data.IDbConnectionFactory>(
+         _ => new Data.ConnectionFactory(connectionString));
+
         // AppContextResolver is Scoped so it caches app_id per request
-        builder.Services.AddScoped<IAppContextResolver, AppContextResolver>();
+        builder.Services.AddScoped<Data.IAppContextResolver, Data.AppContextResolver>();
 
         // ── Application services ──────────────────────────────────────────────────────
         builder.Services.AddHttpContextAccessor();
-        builder.Services.AddScoped<IKeyVaultKeyService, KeyVaultKeyService>();
-        builder.Services.AddScoped<IKeyVaultSecretService, KeyVaultSecretService>();
+
+        builder.Services.AddScoped<
+            Keys.Services.IKeyVaultKeyService,
+            Keys.Services.KeyVaultKeyService>()
+        ;
+
+        builder.Services.AddScoped<
+            Secrets.Services.IKeyVaultSecretService,
+            Secrets.Services.KeyVaultSecretService
+            >()
+        ;
 
         // Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler
 
@@ -186,8 +174,8 @@ internal class Program
         builder.Services
             .AddAuthentication(ApiTokenAuthHandler.AuthenticationScheme)
             .AddApiTokenAuthentication(
-                delegate(ApiTokenAuthHandlerOptions o) 
-                {}
+                delegate (ApiTokenAuthHandlerOptions o)
+                { }
             )
         /*
         .AddAuthentication(Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerDefaults.AuthenticationScheme)
@@ -232,101 +220,39 @@ internal class Program
 
         // ── Swagger / OpenAPI ─────────────────────────────────────────────────────────
         builder.Services.AddEndpointsApiExplorer();
-        
-        builder.Services.AddSwaggerGen(c =>
-        {
-            c.SwaggerDoc("v1", new Microsoft.OpenApi.Models.OpenApiInfo()
-            {
-                Title = "Azure KeyVault Emulator",
-                Version = "v1"
-            });
-            c.AddSecurityDefinition("JWT", new Microsoft.OpenApi.Models.OpenApiSecurityScheme()
-            {
-                Name = "Authorization",
-                In = Microsoft.OpenApi.Models.ParameterLocation.Header,
-                Type = Microsoft.OpenApi.Models.SecuritySchemeType.Http,
-                Scheme = Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerDefaults.AuthenticationScheme,
-                Description = "JWT Bearer token. Use any valid-looking JWT – signature validation is disabled."
-            });
-            c.AddSecurityRequirement(new Microsoft.OpenApi.Models.OpenApiSecurityRequirement()
-            {
-        {
-            new Microsoft.OpenApi.Models.OpenApiSecurityScheme()
-            {
-                Reference = new Microsoft.OpenApi.Models.OpenApiReference()
-                {
-                    Type = Microsoft.OpenApi.Models.ReferenceType.SecurityScheme,
-                    Id = "JWT"
-                }
-            },
-            System.Array.Empty<string>()
-        }
-            });
-        });
+
+        builder.Services.AddSwaggerGen(SwaggerConfig.ConfigureSwaggerGenService);
 
         // ═════════════════════════════════════════════════════════════════════════════
 
         Microsoft.AspNetCore.Builder.WebApplication app = builder.Build();
 
-        // Simple nested value
-        string? baseUrl = app.Configuration["ApiSettings:BaseUrl"];
-
-        // Deep nested value
-        string? apiKey = app.Configuration["ApiSettings:Authentication:ApiKey"];
-
-        // Connection string
-        string? defaultConnection = app.Configuration["ConnectionStrings:DefaultConnection"];
-
-        System.Console.WriteLine($"BaseUrl: {baseUrl}");
-        System.Console.WriteLine($"ApiKey: {apiKey}");
-        System.Console.WriteLine($"Connection: {defaultConnection}");
-
-        ApiSettings? apiSettings = app.Configuration
-            .GetSection("ApiSettings")
-            .Get<ApiSettings>()
-        ;
-
-        System.Console.WriteLine(apiSettings?.Authentication?.ApiKey);
-
-
-
-        // Error handling 
-        app.UseExceptionHandler(exceptionHandlerApp =>
-        {
-            exceptionHandlerApp.Run(
-                async delegate(Microsoft.AspNetCore.Http.HttpContext context)
-                {
-                    context.Response.StatusCode = 500;
-                    context.Response.ContentType = "application/json";
-
-                    // You can access the exception details here if needed:
-                    Microsoft.AspNetCore.Diagnostics.IExceptionHandlerPathFeature? 
-                        pathFeature = context.Features.Get<Microsoft.AspNetCore.Diagnostics
-                        .IExceptionHandlerPathFeature>()
-                    ;
-
-                    await Microsoft.AspNetCore.Http.HttpResponseJsonExtensions
-                        .WriteAsJsonAsync(
-                        context.Response,
-                        new
-                        {
-                            error = "An internal server error occurred.",
-                            message = "The emulator encountered an unexpected condition.", 
-                            errorDetails = pathFeature?.Error.ToString()
-                        }
-                    );
-                }
-            );
-        });
-
+        app.UseExceptionHandler(
+            new Microsoft.AspNetCore.Builder.ExceptionHandlerOptions()
+            {
+                // ExceptionHandlingPath = "/error",
+                // AllowStatusCode404Response = true, // optional
+                ExceptionHandler = ErrorHandler.HandleError
+            }
+        );
 
         if (Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions.IsDevelopment(app.Environment))
         {
             app.UseSwagger();
-            app.UseSwaggerUI(c => c.SwaggerEndpoint("/swagger/v1/swagger.json", "Azure KeyVault Emulator v1"));
+            app.UseSwaggerUI(SwaggerConfig.ConfigureSwaggerUI);
         }
 
         app.UseHttpsRedirection();
+
+#if true
+        app.UseDefaultFiles(
+            new Microsoft.AspNetCore.Builder.DefaultFilesOptions() { 
+            DefaultFileNames = new string[] { "index.htm", "index.html" }
+        });
+        app.UseStaticFiles();
+#endif 
+
+        app.UseRouting();
 
         app.UseAuthentication();
         app.UseAuthorization();
@@ -335,9 +261,18 @@ internal class Program
         app.MapKeyEndpoints();
         app.MapSecretEndpoints();
 
+        // Redirect root path to Swagger UI
+        app.MapGet("/", 
+            delegate ()
+            {
+                return Microsoft.AspNetCore.Http.Results.Redirect("/swagger/index.html");
+            }
+        );
+
         await app.RunAsync();
 
         return 0;
     } // End Task Main 
+   
 
 } // End Class Program 

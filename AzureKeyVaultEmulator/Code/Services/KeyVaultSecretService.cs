@@ -3,23 +3,20 @@ namespace AzureKeyVaultEmulator.Secrets.Services;
 
 using Dapper;
 
-using AzureKeyVaultEmulator.Data;
-using AzureKeyVaultEmulator.Secrets.Models;
-
 
 public interface IKeyVaultSecretService
 {
-    System.Threading.Tasks.Task<SecretResponse?> GetAsync(
+    System.Threading.Tasks.Task<Models.SecretResponse?> GetAsync(
         string name,
         System.Threading.CancellationToken ct = default
     );
-    System.Threading.Tasks.Task<SecretResponse?> GetAsync(
+    System.Threading.Tasks.Task<Models.SecretResponse?> GetAsync(
         string name, 
         string version, 
         System.Threading.CancellationToken ct = default
     );
-    System.Threading.Tasks.Task<SecretResponse> SetSecretAsync(
-        string name, SetSecretModel model,
+    System.Threading.Tasks.Task<Models.SecretResponse> SetSecretAsync(
+        string name, Models.SetSecretModel model,
         System.Threading.CancellationToken ct = default
     );
 
@@ -32,13 +29,13 @@ public interface IKeyVaultSecretService
 public sealed class KeyVaultSecretService 
     : IKeyVaultSecretService
 {
-    private readonly IDbConnectionFactory _db;
-    private readonly IAppContextResolver  _app;
+    private readonly Data.IDbConnectionFactory _db;
+    private readonly Data.IAppContextResolver  _app;
     private readonly Microsoft.AspNetCore.Http.IHttpContextAccessor _http;
 
     public KeyVaultSecretService(
-        IDbConnectionFactory db,
-        IAppContextResolver  app,
+        Data.IDbConnectionFactory db,
+        Data.IAppContextResolver  app,
         Microsoft.AspNetCore.Http.IHttpContextAccessor http
     )
     {
@@ -49,7 +46,7 @@ public sealed class KeyVaultSecretService
 
     // ── GET (latest) ─────────────────────────────────────────────────────────
 
-    public async System.Threading.Tasks.Task<SecretResponse?> GetAsync(
+    public async System.Threading.Tasks.Task<Models.SecretResponse?> GetAsync(
         string name,
         System.Threading.CancellationToken ct = default
     )
@@ -69,7 +66,7 @@ public sealed class KeyVaultSecretService
 
     // ── GET (specific version) ───────────────────────────────────────────────
 
-    public async System.Threading.Tasks.Task<SecretResponse?> GetAsync(
+    public async System.Threading.Tasks.Task<Models.SecretResponse?> GetAsync(
         string name, 
         string version,
         System.Threading.CancellationToken ct = default
@@ -89,9 +86,9 @@ public sealed class KeyVaultSecretService
 
     // ── SET (upsert latest) ──────────────────────────────────────────────────
 
-    public async System.Threading.Tasks.Task<SecretResponse> SetSecretAsync(
-        string name, 
-        SetSecretModel model,
+    public async System.Threading.Tasks.Task<Models.SecretResponse> SetSecretAsync(
+        string name,
+        Models.SetSecretModel model,
         System.Threading.CancellationToken ct = default
     )
     {
@@ -119,7 +116,7 @@ public sealed class KeyVaultSecretService
         );
 
 
-        return new SecretResponse()
+        return new Models.SecretResponse()
         {
             Id          = new System.Uri(id),
             Value       = model.Value,
@@ -194,7 +191,7 @@ public sealed class KeyVaultSecretService
         Id = row.secret_identifier,
         ContentType = row.secret_content_type,
         Attributes = row.secret_attributes is null ? null
-                      : System.Text.Json.JsonSerializer.Deserialize<SecretAttributesModel>(row.secret_attributes),
+                      : System.Text.Json.JsonSerializer.Deserialize<Models.SecretAttributesModel>(row.secret_attributes),
         Tags = row.secret_tags is null ? null
                       : System.Text.Json.JsonSerializer.Deserialize<object>(row.secret_tags),
     };
@@ -208,7 +205,7 @@ public sealed class KeyVaultSecretService
     {
         using System.Data.Common.DbConnection conn = await _db.OpenAsync(ct);
 
-        SecretResponse? existing = await GetAsync(name, ct);
+        Models.SecretResponse? existing = await GetAsync(name, ct);
         if (existing is null) 
             return null;
 
@@ -247,17 +244,21 @@ public sealed class KeyVaultSecretService
                .Uri.ToString();
     }
 
-    private static SecretResponse MapToResponse(VaultSecretRow row)
+    private static Models.SecretResponse MapToResponse(VaultSecretRow row)
     {
-        SecretAttributesModel? attrs = row.secret_attributes is null
+        Models.SecretAttributesModel? attrs = row.secret_attributes is null
                     ? null
-                    : System.Text.Json.JsonSerializer.Deserialize<SecretAttributesModel>(row.secret_attributes);
+                    : System.Text.Json.JsonSerializer.Deserialize<
+                        Models.SecretAttributesModel
+                        >(row.secret_attributes)
+        ;
 
         object? tags = row.secret_tags is null
                    ? null
-                   : System.Text.Json.JsonSerializer.Deserialize<object>(row.secret_tags);
+                   : System.Text.Json.JsonSerializer.Deserialize<object>(row.secret_tags)
+        ;
 
-        return new SecretResponse()
+        return new Models.SecretResponse()
         {
             Id          = new System.Uri(row.secret_identifier),
             Value       = row.secret_value,
